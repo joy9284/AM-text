@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>IG 無限宮格模擬器</title>
 <link href="https://cdn.jsdelivr.net/npm/cropperjs@1.5.13/dist/cropper.min.css" rel="stylesheet"/>
+
 <style>
 body { 
   font-family: Arial; 
@@ -37,18 +38,21 @@ h1{ text-align:center; margin-bottom:20px;}
   width:100%; height:100%; 
   object-fit:cover; 
 }
-.grid-item .caption {
+.caption {
   position:absolute;
-  bottom:10px;
-  left:10px;
-  right:10px;
-  background-color: rgba(0, 0, 0, 0.6);
-  color: #fff;
-  padding: 5px;
-  font-size: 12px;
-  line-height: 1.4;
-  border-radius: 5px;
+  bottom:0;
+  left:0;
+  right:0;
+  background:rgba(0,0,0,0.5);
+  padding:5px;
+  color:white;
+  font-size:12px;
+  display:none;
 }
+.grid-item:hover .caption {
+  display:block;
+}
+
 .menu { 
   position:absolute; 
   background:#fff; 
@@ -62,164 +66,335 @@ h1{ text-align:center; margin-bottom:20px;}
   width:100%; 
   border:none; 
   background:none; 
-  padding:5px 10px; 
+  padding:8px 12px; 
   cursor:pointer; 
   text-align:left; 
 }
 .menu button:hover { background:#f0f0f0; }
+
 #fileInput { display:none; }
-#cropModal { 
+
+#cropModal,
+#captionModal {
   display:none; 
   position:fixed; 
   top:0; left:0; 
   width:100%; height:100%; 
-  background: rgba(0,0,0,0.8); 
+  background: rgba(0,0,0,0.7); 
   justify-content:center; 
   align-items:center; 
+  z-index:200;
 }
-#cropContainer { 
-  background:#fff; 
-  padding:10px; 
-  border-radius:5px; 
-  position:relative; 
-  max-width:90%; 
-  max-height:90%; 
-  display:flex; 
-  flex-direction:column; 
-  align-items:center;
-}
-#cropImageElem { max-width:100%; max-height:80vh; }
-#cropBtns { margin-top:5px; text-align:right; }
-#cropBtns button { margin-left:5px; }
-#addPost { margin:15px 0; padding:10px 20px; background:#f7e8aa; border:none; border-radius:5px; cursor:pointer;}
-#captionModal {
-  display: none;
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
-  justify-content: center;
-  align-items: center;
-}
+
+#cropContainer,
 #captionContainer {
-  background: white;
-  padding: 20px;
-  border-radius: 10px;
-  max-width: 80%;
-  max-height: 60%;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
+  background:#fff; 
+  padding:15px; 
+  border-radius:8px; 
+  max-width:90%; 
 }
-#captionContainer textarea {
-  width: 100%;
-  height: 100px;
-  margin-bottom: 10px;
-  padding: 10px;
-  font-size: 14px;
+
+#cropImageElem { max-width:100%; max-height:80vh; }
+
+textarea {
+  width:260px;
+  height:120px;
+  font-size:14px;
+  padding:10px;
 }
-#saveCaptionBtn {
-  padding: 8px 15px;
-  background-color: #4caf50;
-  color: white;
-  border: none;
-  border-radius: 5px;
-  cursor: pointer;
+
+button {
+  cursor:pointer;
 }
-#saveCaptionBtn:hover {
-  background-color: #45a049;
+#addPost {
+  margin:15px 0;
+  padding:10px 20px;
+  background:#f7e8aa;
+  border:none;
+  border-radius:5px;
 }
 </style>
 </head>
+
 <body>
 <h1>IG 無限宮格模擬器</h1>
+
 <div class="grid" id="grid"></div>
-<button id="addPost">＋新增貼文</button>
+
+<button id="addPost">＋ 新增貼文</button>
+
 <input type="file" id="fileInput" accept="image/*">
 
+<!-- 右鍵選單 -->
 <div id="cellMenu" class="menu">
+  <button id="editCaption">編輯配文</button>
   <button id="changeImage">更換圖片</button>
   <button id="cropImage">裁切圖片</button>
   <button id="deletePost">刪除貼文</button>
 </div>
 
+<!-- 裁切 Modal -->
 <div id="cropModal">
   <div id="cropContainer">
     <img id="cropImageElem">
-    <div id="cropBtns">
+    <div style="text-align:right; margin-top:10px;">
       <button id="cancelCrop">取消</button>
       <button id="applyCrop">確定裁切</button>
     </div>
   </div>
 </div>
 
-<div id="captionModal" class="modal">
+<!-- 配文 Modal -->
+<div id="captionModal">
   <div id="captionContainer">
+    <h3>編輯貼文配文</h3>
     <textarea id="captionInput"></textarea>
-    <button id="saveCaptionBtn">保存配文</button>
+    <br>
+    <button id="saveCaption">保存</button>
   </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/cropperjs@1.5.13/dist/cropper.min.js"></script>
+
 <script>
-const grid = document.getElementById('grid');
-const fileInput = document.getElementById('fileInput');
-const addPostBtn = document.getElementById('addPost');
-const cellMenu = document.getElementById('cellMenu');
-const captionModal = document.getElementById('captionModal');
-const captionInput = document.getElementById('captionInput');
-const saveCaptionBtn = document.getElementById('saveCaptionBtn');
+const grid = document.getElementById("grid");
+const addPost = document.getElementById("addPost");
+const fileInput = document.getElementById("fileInput");
+const cellMenu = document.getElementById("cellMenu");
+
 let currentCell = null;
 let cropper = null;
 
-// 讀取 localStorage 的順序與資料
-let gridOrder = JSON.parse(localStorage.getItem('ig_grid_order')) || [];
+let gridOrder = JSON.parse(localStorage.getItem("ig_grid_order")) || [];
 
-// 初始化前18格
-const totalInitialCells = 18;
-for (let i = 0; i < totalInitialCells; i++) {
-  let id = gridOrder[i] !== undefined ? gridOrder[i] : Date.now() + i;
-  if (gridOrder[i] === undefined) gridOrder.push(id);
-  let savedImg = localStorage.getItem('ig_grid_' + id);
-  let savedCaption = localStorage.getItem('ig_grid_caption_' + id) || '';
-  createGridItem(id, savedImg, savedCaption);
+/* ---------------- 初始化 ---------------- */
+function initGrid(){
+  grid.innerHTML = "";
+  for(let id of gridOrder){
+    const img = localStorage.getItem("ig_img_" + id);
+    const caption = localStorage.getItem("ig_caption_" + id) || "";
+    createGridItem(id, img, caption);
+  }
 }
-localStorage.setItem('ig_grid_order', JSON.stringify(gridOrder));
+initGrid();
 
-// 新增貼文
-addPostBtn.addEventListener('click', () => {
-  const newId = Date.now();
-  gridOrder.push(newId);
-  localStorage.setItem('ig_grid_order', JSON.stringify(gridOrder));
-  createGridItem(newId);
-});
+/* --------------- 建立格子 --------------- */
+function createGridItem(id, imgSrc="", caption=""){
+  const div = document.createElement("div");
+  div.className = "grid-item";
+  div.dataset.id = id;
 
-// 建立格子
-function createGridItem(id, imgSrc = '', caption = '') {
-  const div = document.createElement('div');
-  div.className = 'grid-item';
-  div.dataset.index = id;
+  const img = document.createElement("img");
+  img.src = imgSrc || "";
 
-  const img = document.createElement('img');
-  if (imgSrc) img.src = imgSrc;
+  const cap = document.createElement("div");
+  cap.className = "caption";
+  cap.textContent = caption;
+
   div.appendChild(img);
-
-  const captionDiv = document.createElement('div');
-  captionDiv.className = 'caption';
-  captionDiv.textContent = caption;
-  div.appendChild(captionDiv);
-
+  div.appendChild(cap);
   grid.appendChild(div);
 
-  div.addEventListener('click', () => {
+  /* 點擊 → 打開功能選單 */
+  div.addEventListener("click", (e)=>{
     currentCell = div;
     const rect = div.getBoundingClientRect();
-    cellMenu.style.top = rect.bottom + window.scrollY + 'px';
-    cellMenu.style.left = rect.left + window.scrollX + 'px';
-    cellMenu.style.display = 'block';
+    cellMenu.style.left = rect.left + "px";
+    cellMenu.style.top = rect.bottom + "px";
+    cellMenu.style.display = "block";
   });
+
+  /* 拖曳 */
+  div.draggable = true;
+  div.addEventListener("dragstart", e => 
+    e.dataTransfer.setData("id", div.dataset.id));
+  div.addEventListener("dragover", e => e.preventDefault());
+  div.addEventListener("drop", e => {
+    e.preventDefault();
+    const from = e.dataTransfer.getData("id");
+    const to = div.dataset.id;
+    swapCells(from, to);
+  });
+}
+
+/* -------------------- 新增貼文 -------------------- */
+addPost.addEventListener("click", ()=>{
+  fileInput.click();
+  
+  fileInput.onchange = (e)=>{
+    if(!e.target.files.length) return;
+
+    const file = e.target.files[0];
+    const id = Date.now();
+
+    resizeImage(file, 1200, (dataUrl)=>{
+      localStorage.setItem("ig_img_"+id, dataUrl);
+      localStorage.setItem("ig_caption_"+id, "");
+
+      gridOrder.unshift(id);
+      localStorage.setItem("ig_grid_order", JSON.stringify(gridOrder));
+
+      initGrid();
+    });
+
+    fileInput.value = "";
+  };
+});
+
+/* ----------------------------------------------
+                編輯配文
+---------------------------------------------- */
+const captionModal = document.getElementById("captionModal");
+const captionInput = document.getElementById("captionInput");
+
+document.getElementById("editCaption").onclick = ()=>{
+  captionInput.value =
+    localStorage.getItem("ig_caption_" + currentCell.dataset.id) || "";
+  captionModal.style.display = "flex";
+  cellMenu.style.display = "none";
+};
+
+document.getElementById("saveCaption").onclick = ()=>{
+  const id = currentCell.dataset.id;
+  const newCaption = captionInput.value;
+
+  localStorage.setItem("ig_caption_"+id, newCaption);
+  currentCell.querySelector(".caption").textContent = newCaption;
+
+  captionModal.style.display = "none";
+};
+
+/* ----------------------------------------------
+                更換圖片
+---------------------------------------------- */
+document.getElementById("changeImage").onclick = ()=>{
+  fileInput.click();
+  cellMenu.style.display="none";
+
+  fileInput.onchange = (e)=>{
+    if(!e.target.files.length) return;
+    const file = e.target.files[0];
+    const id = currentCell.dataset.id;
+
+    resizeImage(file, 1200, (dataUrl)=>{
+      currentCell.querySelector("img").src = dataUrl;
+      localStorage.setItem("ig_img_"+id, dataUrl);
+    });
+
+    fileInput.value = "";
+  };
+};
+
+/* ----------------------------------------------
+                裁切圖片
+---------------------------------------------- */
+const cropModal = document.getElementById("cropModal");
+const cropImg = document.getElementById("cropImageElem");
+
+document.getElementById("cropImage").onclick = ()=>{
+  const src = currentCell.querySelector("img").src;
+  cropImg.src = src;
+  cropModal.style.display="flex";
+  cellMenu.style.display="none";
+
+  if(cropper) cropper.destroy();
+  cropper = new Cropper(cropImg, {
+    aspectRatio: 4/5,
+    viewMode: 1,
+    autoCropArea: 1
+  });
+};
+
+document.getElementById("cancelCrop").onclick = ()=>{
+  cropModal.style.display = "none";
+  if(cropper) cropper.destroy();
+};
+
+document.getElementById("applyCrop").onclick = ()=>{
+  const canvas = cropper.getCroppedCanvas({
+    width: 400,
+    height: 500
+  });
+
+  const id = currentCell.dataset.id;
+  const dataUrl = canvas.toDataURL();
+
+  currentCell.querySelector("img").src = dataUrl;
+  localStorage.setItem("ig_img_" + id, dataUrl);
+
+  cropModal.style.display="none";
+  cropper.destroy();
+};
+
+/* ----------------------------------------------
+                刪除貼文
+---------------------------------------------- */
+document.getElementById("deletePost").onclick = ()=>{
+  const id = currentCell.dataset.id;
+
+  localStorage.removeItem("ig_img_"+id);
+  localStorage.removeItem("ig_caption_"+id);
+
+  gridOrder = gridOrder.filter(v=>v!=id);
+  localStorage.setItem("ig_grid_order", JSON.stringify(gridOrder));
+
+  currentCell.remove();
+  cellMenu.style.display="none";
+};
+
+/* ----------------------------------------------
+                拖曳互換
+---------------------------------------------- */
+function swapCells(id1, id2){
+  const i1 = gridOrder.indexOf(Number(id1));
+  const i2 = gridOrder.indexOf(Number(id2));
+
+  [gridOrder[i1], gridOrder[i2]] = [gridOrder[i2], gridOrder[i1]];
+  localStorage.setItem("ig_grid_order", JSON.stringify(gridOrder));
+
+  initGrid();
+}
+
+/* ----------------------------------------------
+           影像壓縮（保持前端運作）
+---------------------------------------------- */
+function resizeImage(file, maxWidth, callback){
+  const img = new Image();
+  const reader = new FileReader();
+
+  reader.onload = e => img.src = e.target.result;
+
+  img.onload = ()=>{
+    let ratio = img.width / img.height;
+    let w = img.width;
+    let h = img.height;
+
+    if(w > maxWidth){ 
+      w = maxWidth; 
+      h = w / ratio;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+
+    canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+    callback(canvas.toDataURL("image/jpeg", 0.8));
+  };
+
+  reader.readAsDataURL(file);
+}
+
+/* 點擊空白處關閉選單 */
+document.addEventListener("click", e=>{
+  if(!grid.contains(e.target) && !cellMenu.contains(e.target)){
+    cellMenu.style.display="none";
+  }
+});
+</script>
+
+</body>
+</html>
 
   div.draggable = true;
   div.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', div.dataset.index));
